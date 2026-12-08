@@ -37,14 +37,49 @@ export async function startJobBranch(cwd: string, base: string, branch: string):
   }
   await git(cwd, "checkout", base);
   let note: string | undefined;
-  try {
-    await git(cwd, "pull", "--ff-only");
-  } catch (err) {
-    note = `Couldn't update ${base} from GitHub, so the job starts from the local copy. (${(err as Error).message.slice(0, 200)})`;
+  // Repos with no remote (local-only) have nothing to pull, so only update when the branch tracks one.
+  if (await hasUpstream(cwd, base)) {
+    try {
+      await git(cwd, "pull", "--ff-only");
+    } catch (err) {
+      note = `Couldn't update ${base} from GitHub, so the job starts from the local copy. (${(err as Error).message.slice(0, 200)})`;
+    }
   }
   const baseSha = await git(cwd, "rev-parse", "HEAD");
   await git(cwd, "checkout", "-b", branch);
   return { baseSha, note };
+}
+
+/** True if the branch tracks a remote branch, i.e. there's somewhere to pull from. */
+export async function hasUpstream(cwd: string, branch: string): Promise<boolean> {
+  return git(cwd, "rev-parse", "--abbrev-ref", `${branch}@{upstream}`).then(() => true, () => false);
+}
+
+/** True if the repo has a remote called origin to push to. */
+export async function hasOrigin(cwd: string): Promise<boolean> {
+  return git(cwd, "remote", "get-url", "origin").then(() => true, () => false);
+}
+
+export async function branchExists(cwd: string, branch: string): Promise<boolean> {
+  return git(cwd, "rev-parse", "--verify", "-q", `refs/heads/${branch}`).then(() => true, () => false);
+}
+
+/** Commits on the branch since the job started. */
+export async function commitsSince(cwd: string, baseSha: string, branch: string): Promise<number> {
+  return Number(await git(cwd, "rev-list", "--count", `${baseSha}..${branch}`));
+}
+
+/**
+ * Switches to an existing job branch for a follow-up. If the repo is already on it, its uncommitted
+ * work is kept and built on. If it's on another branch with uncommitted changes, refuses rather than mix them in.
+ */
+export async function resumeJobBranch(cwd: string, branch: string): Promise<void> {
+  const on = await currentBranch(cwd);
+  if (on === branch) return;
+  if ((await statusLines(cwd)).length) {
+    throw new Error(`the repo has uncommitted changes on \`${on}\`. Finish that job with !commit or !discard first.`);
+  }
+  await git(cwd, "checkout", branch);
 }
 
 /**

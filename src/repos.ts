@@ -7,6 +7,10 @@ export interface Repo {
   path: string;
   /** Branch jobs start from and merge into. Defaults to main. */
   base?: string;
+  /** Extra Claude Code permission rules for this repo only, e.g. "Bash(pandoc:*)". */
+  allow?: string[];
+  /** Extra instructions for agents working in this repo, e.g. which tools are available and how to use them. */
+  notes?: string;
 }
 
 /**

@@ -1,4 +1,4 @@
-# ax-agent-bot — Phase 2
+# ax-agent-bot — Phase 3
 
 This is a Discord bot that turns messages from your phone into coding jobs. Each job runs Claude Code or Codex in one of your repos, on its own branch, and you review, commit, push and merge from Discord.
 
@@ -15,6 +15,21 @@ This is a Discord bot that turns messages from your phone into coding jobs. Each
   `!diff`, `!commit [message]`, `!push`, `!merge` (confirm with `!merge yes`) and `!discard` (confirm with `!discard yes`).
   The bot runs these git commands itself.
 - Jobs stop after `JOB_TIMEOUT_MINUTES` (default 30).
+- **Attachments in:** files attached to a task or follow-up are saved to the repo's `inbox/` folder on the job branch,
+  and the agent is told where they are. They're only saved, never opened or run by the bot. Limit 25 MB each.
+- **Files out:** when a job creates or changes a `.docx`, `.pdf`, `.xlsx`, `.pptx`, `.csv`, `.odt` or `.rtf` file, the bot attaches it
+  in the thread. `!file <path>` sends any file from the repo. The bot needs Discord's **Attach Files** permission; without it,
+  the bot says so instead of failing. Discord's limit is 10 MB per file.
+- **Per-repo permissions:** an `"allow"` list in `repos.json` adds Claude permission rules for that repo only.
+  Docs allows `Bash(pandoc:*)` and `Bash(soffice:*)` for Word, Markdown and PDF conversion. `TOOL_PATHS` in `.env`
+  puts pandoc and LibreOffice on the agents' PATH. A `"notes"` entry tells the agent about the repo, e.g. Docs lists the
+  exact conversion commands, so it doesn't go looking for tools it can't use.
+- **Scratch folder:** each run gets `.agent-tmp/` in the repo for intermediate files. Git ignores it through
+  `.git/info/exclude` (no tracked file changes), and the bot empties it after the run. Agents can't delete files themselves.
+- **Follow-ups (Phase 3):** any reply in a job's thread that isn't a `!` command continues the same agent session
+  (Claude `--resume`, Codex `resumeThread`) on the same branch, on top of earlier commits and uncommitted work.
+  New changes become uncommitted again, so `!commit` once more. A stopped or timed-out job can be continued the same way.
+  Follow-ups are refused while the job is running, and after it has been merged or discarded.
 - The `Sandbox` repo in `repos.json` lives in `data/sandbox`, with a local stand-in for GitHub in `data/sandbox-remote.git`, for safe testing.
 
 ## What works from Phase 1

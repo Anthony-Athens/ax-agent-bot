@@ -22,6 +22,10 @@ export interface Job {
   baseSha?: string;
   commitMessage?: string;
   stage?: GitStage;
+  /** The agent's session (Claude) or thread (Codex) id, so replies in the thread can continue it. */
+  sessionId?: string;
+  /** Follow-up messages sent in the job's thread, oldest first. */
+  followUps?: string[];
 }
 
 /** Where the job's changes are: on the branch uncommitted, committed, on GitHub, in main, or thrown away. */
