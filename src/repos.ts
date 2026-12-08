@@ -5,6 +5,8 @@ export interface Repo {
   name: string;
   /** Local clone on this machine, e.g. C:\\code\\axvital */
   path: string;
+  /** Branch jobs start from and merge into. Defaults to main. */
+  base?: string;
 }
 
 /**

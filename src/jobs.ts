@@ -16,7 +16,16 @@ export interface Job {
   createdAt: string;
   updatedAt: string;
   result?: string;
+  /** Git state of the job's work. Set once the agent has run. */
+  branch?: string;
+  baseBranch?: string;
+  baseSha?: string;
+  commitMessage?: string;
+  stage?: GitStage;
 }
+
+/** Where the job's changes are: on the branch uncommitted, committed, on GitHub, in main, or thrown away. */
+export type GitStage = "none" | "uncommitted" | "committed" | "pushed" | "merged" | "discarded";
 
 /** Job records kept in one JSON file. Fine for one user and a handful of jobs a day. */
 export class JobStore {
@@ -61,6 +70,10 @@ export class JobStore {
     Object.assign(job, patch, { updatedAt: new Date().toISOString() });
     await this.save();
     return job;
+  }
+
+  byThread(threadId: string): Job | undefined {
+    return this.jobs.find((j) => j.threadId === threadId);
   }
 
   recent(n = 5): Job[] {

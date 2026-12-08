@@ -1,8 +1,23 @@
-# ax-agent-bot — Phase 1
+# ax-agent-bot — Phase 2
 
-This is a Discord bot that turns messages from your phone into queued jobs. In Phase 1 the jobs only echo back. Phase 2 swaps the echo for the Claude Agent SDK.
+This is a Discord bot that turns messages from your phone into coding jobs. Each job runs Claude Code or Codex in one of your repos, on its own branch, and you review, commit, push and merge from Discord.
 
-## What works in Phase 1
+## What works in Phase 2
+
+- `!claude` jobs run the installed Claude Code CLI headless (`claude -p`) on your Claude Code login.
+  Set `CLAUDE_PATH` in `.env` to the full path of `claude.exe`.
+- `!codex` jobs run the Codex SDK on your `codex login`, with a `workspace-write` sandbox and no approval prompts.
+- Each job starts by updating the repo's base branch (`main` unless `repos.json` gives `"base"`) and creating `job/<id>` from it.
+  A repo with uncommitted changes from an earlier job won't take a new one until you `!commit` or `!discard` that job.
+- The agents may read and edit files and run lint, typecheck, test, build and read-only git commands. They are told not to commit,
+  and Claude is blocked from running commit, push, merge, checkout, reset and branch commands.
+- When a job finishes, the thread shows its reply, the changed files and a suggested commit message. Then, in the thread:
+  `!diff`, `!commit [message]`, `!push`, `!merge` (confirm with `!merge yes`) and `!discard` (confirm with `!discard yes`).
+  The bot runs these git commands itself.
+- Jobs stop after `JOB_TIMEOUT_MINUTES` (default 30).
+- The `Sandbox` repo in `repos.json` lives in `data/sandbox`, with a local stand-in for GitHub in `data/sandbox-remote.git`, for safe testing.
+
+## What works from Phase 1
 
 - Only your user ID, in one private channel, can give the bot commands
 - Each task opens its own thread and gets a job record in `data/jobs.json`
@@ -32,9 +47,11 @@ This is a Discord bot that turns messages from your phone into queued jobs. In P
 ## Keep it running
 
 - **Power:** go to Settings › System › Power. Set sleep to "Never" when plugged in, and set closing the lid to "Do nothing".
-- **Auto-start:** run `npm run build` first. Then in Task Scheduler, create a task that runs at log on with
-  `node dist\index.js`, set "Start in" to this folder, and turn on "Restart if the task fails".
-  You can use pm2 instead: `npm i -g pm2`, then `pm2 start dist/index.js --name ax-bot`.
+- **Auto-start:** the Task Scheduler task `ax-agent-bot` runs `node dist\index.js` at log on through a hidden PowerShell window,
+  starts in this folder, writes output to `data\bot.log`, and restarts every minute if it fails.
+- **After changing code:** run `npm run build`, then `powershell -ExecutionPolicy Bypass -File scripts\restart-bot.ps1`.
+  (Stopping the task by itself leaves node running, so the script stops both.)
+  Don't run `npm run dev` while the task is running, or two bots will answer you.
 
 ## Phase 1 is done when
 
