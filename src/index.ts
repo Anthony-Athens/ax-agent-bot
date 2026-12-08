@@ -45,10 +45,9 @@ async function runJob(job: Job, signal: AbortSignal): Promise<void> {
   const thread = (await client.channels.fetch(job.threadId)) as ThreadChannel | null;
   const say = (text: string) => thread?.send(text.slice(0, 1900));
 
-  await store.update(job.id, { status: "running" });
-  await say(`Running on **${job.engine}** against **${job.repo}**…`);
-
   try {
+    await store.update(job.id, { status: "running" });
+    await say(`Running on **${job.engine}** against **${job.repo}**…`);
     // Stand-in for real work so the queue, timeout and !stop can be tested.
     await sleep(3000, signal);
     const result = `Echo: ${job.prompt}`;

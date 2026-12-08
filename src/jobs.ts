@@ -82,6 +82,9 @@ export class JobQueue {
       this.current = { job, abort };
       try {
         await run(job, abort.signal);
+      } catch (err) {
+        // Never let one job's error reject the chain, or every later job would be skipped.
+        console.error(`Job ${job.id} crashed:`, err);
       } finally {
         this.current = undefined;
         this.pending--;
