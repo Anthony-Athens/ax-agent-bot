@@ -68,7 +68,7 @@ const HELP = [
   "`!help` — this message",
   "Attach files to a task or a follow-up and they're saved in the repo's `inbox/` for the agent.",
   "",
-  "**Inside a job's thread**",
+  "**Job commands** — in a job's thread, or in the main channel for the active repo's open job",
   "`!diff` — what the job changed (full diff attached)",
   "`!commit [message]` — commit on the job branch (uses the agent's suggested message if you give none)",
   "`!push` — push the job branch to GitHub",
@@ -92,6 +92,15 @@ async function runJob(job: Job, signal: AbortSignal, followUp?: string, attachme
   try {
     await store.update(job.id, { status: "running" });
     const base = job.baseBranch ?? repos.find(job.repo)?.base ?? "main";
+
+    // Another job's uncommitted work is in the way: say which job, and where to finish it.
+    const blocker = await openJobOn(cwd);
+    if (blocker && blocker.id !== job.id && (await statusLines(cwd)).length) {
+      throw new Error(
+        `**${job.repo}** still has uncommitted work from job \`${blocker.id}\` (<#${blocker.threadId}>). ` +
+          "Finish it with `!commit` or `!discard` — in that thread, or here in the main channel — then send this again.",
+      );
+    }
 
     if (followUp && (await branchExists(cwd, branch))) {
       // Keep building on the job's branch, including any earlier commits and uncommitted work.
@@ -322,12 +331,21 @@ async function handle(message: Message, inThread: boolean): Promise<void> {
     return;
   }
 
-  if (inThread) {
-    const gitCommand = text.match(/^!(diff|commit|push|merge|discard)\b\s*([\s\S]*)$/);
-    if (gitCommand) {
-      await handleGitCommand(message, gitCommand[1], gitCommand[2].trim());
+  const gitCommand = text.match(/^!(diff|commit|push|merge|discard)\b\s*([\s\S]*)$/);
+  if (gitCommand) {
+    // In a job thread: that job. In the main channel: the active repo's open job.
+    const repo = repos.current();
+    const job = inThread ? store.byThread(message.channelId) : await openJobOn(repo.path);
+    if (!job) {
+      await message.reply(inThread ? "This thread isn't linked to a job." : `**${repo.name}** has no job with changes waiting.`);
       return;
     }
+    if (!inThread) await message.reply(`Job \`${job.id}\` on **${job.repo}** (<#${job.threadId}>):`);
+    await handleGitCommand(message, job, gitCommand[1], gitCommand[2].trim());
+    return;
+  }
+
+  if (inThread) {
     if (text.startsWith("!")) {
       await message.reply("Unknown command. Try `!help`.");
       return;
@@ -390,7 +408,7 @@ async function queueFollowUp(message: Message, text: string, files: IncomingFile
     return;
   }
   if (!job.sessionId) {
-    await message.reply("This job has no agent session to continue (it ran before follow-ups existed). Send a new task in the main channel.");
+    await message.reply("This job has no agent session to continue (its agent never started). Send the task again in the main channel.");
     return;
   }
   await store.update(job.id, { status: "queued", followUps: [...(job.followUps ?? []), text] });
@@ -401,12 +419,19 @@ async function queueFollowUp(message: Message, text: string, files: IncomingFile
 // ---- Git commands inside a job thread ----------------------------------------
 // The bot runs these itself; the agents are never allowed to commit, push or merge.
 
-async function handleGitCommand(message: Message, command: string, arg: string): Promise<void> {
-  const job = store.byThread(message.channelId);
-  if (!job) {
-    await message.reply("This thread isn't linked to a job.");
-    return;
-  }
+/**
+ * The job whose work is waiting in a repo: the one whose branch is checked out, otherwise the newest
+ * job on that repo with changes not yet merged or discarded.
+ */
+async function openJobOn(repoPath: string): Promise<Job | undefined> {
+  const open = (j: Job) => j.stage === "uncommitted" || j.stage === "committed" || j.stage === "pushed";
+  const on = (await currentBranch(repoPath).catch(() => "")).match(/^job\/(.+)$/);
+  const checkedOut = on ? store.byId(on[1]) : undefined;
+  if (checkedOut && (open(checkedOut) || checkedOut.status === "running")) return checkedOut;
+  return store.newestFirst().find((j) => j.repoPath === repoPath && open(j));
+}
+
+async function handleGitCommand(message: Message, job: Job, command: string, arg: string): Promise<void> {
   if (job.status === "queued" || job.status === "running" || queue.current?.job.id === job.id) {
     await message.reply("This job hasn't finished yet.");
     return;

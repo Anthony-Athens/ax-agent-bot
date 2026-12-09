@@ -76,6 +76,15 @@ export class JobStore {
     return job;
   }
 
+  byId(id: string): Job | undefined {
+    return this.jobs.find((j) => j.id === id);
+  }
+
+  /** All jobs, newest first. */
+  newestFirst(): Job[] {
+    return [...this.jobs].reverse();
+  }
+
   byThread(threadId: string): Job | undefined {
     return this.jobs.find((j) => j.threadId === threadId);
   }
