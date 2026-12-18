@@ -4,3 +4,4 @@ data/
 .env
 repos.json
 *.log
+.agent-tmp/

@@ -2,7 +2,7 @@
   "name": "ax-agent-bot",
   "version": "0.1.0",
   "private": true,
-  "description": "Phase 1: Discord bot that turns phone messages into queued agent jobs",
+  "description": "Discord bot that turns phone messages into Claude Code and Codex jobs on per-job branches",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",

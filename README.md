@@ -1,8 +1,8 @@
-# ax-agent-bot — Phase 3
+# ax-agent-bot
 
 This is a Discord bot that turns messages from your phone into coding jobs. Each job runs Claude Code or Codex in one of your repos, on its own branch, and you review, commit, push and merge from Discord.
 
-## What works in Phase 2
+## Jobs, review and follow-ups
 
 - `!claude` jobs run the installed Claude Code CLI headless (`claude -p`) on your Claude Code login.
   Set `CLAUDE_PATH` in `.env` to the full path of `claude.exe`.
@@ -30,9 +30,9 @@ This is a Discord bot that turns messages from your phone into coding jobs. Each
   (Claude `--resume`, Codex `resumeThread`) on the same branch, on top of earlier commits and uncommitted work.
   New changes become uncommitted again, so `!commit` once more. A stopped or timed-out job can be continued the same way.
   Follow-ups are refused while the job is running, and after it has been merged or discarded.
-- The `Sandbox` repo in `repos.json` lives in `data/sandbox`, with a local stand-in for GitHub in `data/sandbox-remote.git`, for safe testing.
+- For safe testing, you can add a `Sandbox` repo to `repos.json` that lives in `data/sandbox`, with a local stand-in for GitHub in `data/sandbox-remote.git`.
 
-## What works from Phase 1
+## Basics
 
 - Only your user ID, in one private channel, can give the bot commands
 - Each task opens its own thread and gets a job record in `data/jobs.json`
@@ -43,11 +43,11 @@ This is a Discord bot that turns messages from your phone into coding jobs. Each
 - Each thread is named `[Repo] task`, so you can tell projects apart in Discord
 - `!jobs` lists the last 5 jobs; `!help` lists the commands
 
-## Setup on the Surface (Windows)
+## Setup (Windows)
 
 1. Install Node.js 20 or newer (LTS) and Git.
 2. In the Discord Developer Portal, create an app and add a bot. Under **Bot**, turn on **Message Content Intent**.
-3. Invite the bot to your private server with the `bot` scope and these permissions: View Channels, Send Messages, Create Public Threads, Send Messages in Threads, Read Message History.
+3. Invite the bot to your private server with the `bot` scope and these permissions: View Channels, Send Messages, Create Public Threads, Send Messages in Threads, Read Message History, Attach Files.
 4. In Discord, open **Settings › Advanced** and turn on **Developer Mode**. Copy your user ID and the channel ID.
 5. In this folder:
    ```
@@ -55,7 +55,7 @@ This is a Discord bot that turns messages from your phone into coding jobs. Each
    copy .env.example .env
    copy repos.example.json repos.json
    ```
-   Fill in `.env`. In `repos.json`, list each project's name and the folder where it's cloned on the Surface.
+   Fill in `.env`. In `repos.json`, list each project's name and the folder where it's cloned on this machine.
    To add a project later, clone it, add a line to `repos.json`, and restart the bot.
 6. Run it: `npm run dev`. Send `!help` from your phone.
 
@@ -68,6 +68,7 @@ This is a Discord bot that turns messages from your phone into coding jobs. Each
   (Stopping the task by itself leaves node running, so the script stops both.)
   Don't run `npm run dev` while the task is running, or two bots will answer you.
 
-## Phase 1 is done when
+## Security
 
-A message from your phone creates a thread and gets an echo reply, and the bot comes back after a reboot.
+The bot runs coding agents that can edit files and run commands in your repos. Keep `.env` (it holds the bot token) and
+`repos.json` out of git, use a private channel, and set `ALLOWED_USER_ID` so only you can start jobs.
