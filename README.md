@@ -66,7 +66,8 @@ This is a Discord bot that turns messages from your phone into coding jobs. Each
   starts in this folder, writes output to `data\bot.log`, and restarts every minute if it fails.
 - **After changing code:** run `npm run build`, then `powershell -ExecutionPolicy Bypass -File scripts\restart-bot.ps1`.
   (Stopping the task by itself leaves node running, so the script stops both.)
-  Don't run `npm run dev` while the task is running, or two bots will answer you.
+  Only one copy can run: a second one (e.g. `npm run dev` while the task is running) exits at once, saying another copy
+  is running. `scripts\restart-bot.ps1` stops whichever copy holds the lock (`LOCK_PORT`), however it was started.
 
 ## Security
 

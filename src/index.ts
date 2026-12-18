@@ -3,6 +3,7 @@ import { Client, Events, GatewayIntentBits, type Message, type ThreadChannel } f
 import { JobQueue, JobStore, type Engine, type Job } from "./jobs.js";
 import { RepoRegistry } from "./repos.js";
 import { statSync } from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { runEngine } from "./engines.js";
 import {
@@ -52,7 +53,31 @@ const config = {
   jobTimeoutMinutes: Number(process.env.JOB_TIMEOUT_MINUTES) || 30,
   /** Folders put first on the agents' PATH (semicolon-separated), e.g. where LibreOffice's soffice.exe lives. */
   toolPaths: (process.env.TOOL_PATHS ?? "").split(";").map((p) => p.trim()).filter(Boolean),
+  /** Local port held while the bot runs, so a second copy can tell one is already running. */
+  lockPort: Number(process.env.LOCK_PORT) || 47821,
 };
+
+/**
+ * Two copies of the bot would both answer every message, both run jobs in the same repos and overwrite
+ * each other's job records. Holding a local port makes a second copy exit at once. The OS frees the port
+ * when the process ends, however it ends, so nothing is left to clean up. Exiting with an error lets
+ * Task Scheduler try again each minute and take over once the other copy has stopped.
+ */
+async function holdSingleInstanceLock(): Promise<void> {
+  const server = net.createServer();
+  await new Promise<void>((resolve) => {
+    server.once("error", (err: NodeJS.ErrnoException) => {
+      if (err.code === "EADDRINUSE") {
+        console.error(`${new Date().toISOString()} Another copy of the bot is already running (port ${config.lockPort} is held). Exiting.`);
+      } else {
+        console.error(`${new Date().toISOString()} Couldn't take the single-instance lock:`, err);
+      }
+      process.exit(1);
+    });
+    server.listen(config.lockPort, "127.0.0.1", () => resolve());
+  });
+  server.unref();
+}
 
 const store = new JobStore(config.jobsFile);
 const queue = new JobQueue();
@@ -595,6 +620,7 @@ async function handleGitCommand(message: Message, job: Job, command: string, arg
   }
 }
 
+await holdSingleInstanceLock();
 client.login(config.token);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
