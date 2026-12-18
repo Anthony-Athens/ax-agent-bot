@@ -16,6 +16,7 @@ import {
 } from "./files.js";
 import {
   branchExists,
+  checkGitAfterRun,
   commitsSince,
   currentBranch,
   discardChanges,
@@ -24,8 +25,10 @@ import {
   hasUpstream,
   jobDiff,
   resumeJobBranch,
+  snapshotGit,
   startJobBranch,
   statusLines,
+  type GitSnapshot,
 } from "./git.js";
 
 // ---- Config ---------------------------------------------------------------
@@ -88,6 +91,19 @@ async function runJob(job: Job, signal: AbortSignal, followUp?: string, attachme
   let timeLimit: AbortSignal | undefined;
   const cwd = job.repoPath;
   const branch = `job/${job.id}`;
+  // Git state from just before the agent ran, checked once afterwards (see verifyGit).
+  let before: GitSnapshot | undefined;
+  const verifyGit = async (): Promise<boolean> => {
+    if (!before) return true;
+    const snap = before;
+    before = undefined;
+    const { problems, onBranch } = await checkGitAfterRun(cwd, snap);
+    if (problems.length) {
+      console.warn(`Job ${job.id} git check:`, problems);
+      await say(`⚠️ **The agent did git things it isn't allowed to:**\n${problems.map((p) => `- ${p}`).join("\n")}\nCheck the repo before you merge.`);
+    }
+    return onBranch;
+  };
 
   try {
     await store.update(job.id, { status: "running" });
@@ -127,6 +143,7 @@ async function runJob(job: Job, signal: AbortSignal, followUp?: string, attachme
     timeLimit = AbortSignal.timeout(config.jobTimeoutMinutes * 60_000);
     const repo = repos.find(job.repo);
     await prepareScratch(cwd);
+    before = await snapshotGit(cwd);
     const out = await runEngine(job.engine, prompt, {
       cwd,
       signal: AbortSignal.any([signal, timeLimit]),
@@ -139,6 +156,9 @@ async function runJob(job: Job, signal: AbortSignal, followUp?: string, attachme
         if (id !== job.sessionId) store.update(job.id, { sessionId: id }).catch((e) => console.error(e));
       },
     }).finally(() => cleanScratch(cwd).catch((e) => console.error(e)));
+    if (!(await verifyGit())) {
+      throw new Error(`the agent left \`${branch}\`, so the bot won't review or commit from here. Look at the repo on the computer.`);
+    }
 
     const changed = await statusLines(cwd);
     if (!changed.length) {
@@ -168,6 +188,8 @@ async function runJob(job: Job, signal: AbortSignal, followUp?: string, attachme
         "Next: `!diff` to review, then `!commit`, `!push`, `!merge` — or `!discard`. Reply here to ask for more changes.",
     );
   } catch (err) {
+    // A stopped or failed agent may still have run git commands before it ended.
+    await verifyGit().catch((e) => console.error(e));
     const stopped = signal.aborted;
     const timedOut = !stopped && timeLimit?.aborted;
     const message = stopped
@@ -266,8 +288,14 @@ client.once(Events.ClientReady, async (c) => {
   const channel = await c.channels.fetch(config.channelId);
   if (channel?.isTextBased() && "send" in channel) {
     await channel.send(`Bot online · active repo **${repos.current().name}**. Send a task, or \`!help\`.`);
+    if (store.loadWarning) await channel.send(`⚠️ ${store.loadWarning}`);
   }
 });
+
+// Without these, one dropped Discord connection or stray rejected promise would crash the bot, and any running job with it.
+client.on(Events.Error, (err) => console.error("Discord client error:", err));
+client.on(Events.Warn, (msg) => console.warn("Discord client warning:", msg));
+process.on("unhandledRejection", (reason) => console.error("Unhandled rejection:", reason));
 
 client.on(Events.MessageCreate, async (message) => {
   // Only you, only in the one channel (or a job thread under it).

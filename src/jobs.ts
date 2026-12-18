@@ -34,14 +34,32 @@ export type GitStage = "none" | "uncommitted" | "committed" | "pushed" | "merged
 /** Job records kept in one JSON file. Fine for one user and a handful of jobs a day. */
 export class JobStore {
   private jobs: Job[] = [];
+  /** Set when the jobs file couldn't be read and was set aside, so the bot can tell you. */
+  loadWarning?: string;
 
   constructor(private file: string) {}
 
   async load(): Promise<void> {
+    let text: string | undefined;
     try {
-      this.jobs = JSON.parse(await fs.readFile(this.file, "utf8"));
-    } catch {
-      this.jobs = [];
+      text = await fs.readFile(this.file, "utf8");
+    } catch (err) {
+      // No file yet is normal on first start. Anything else (locked, no permission) must not lead to overwriting it.
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    this.jobs = [];
+    if (text !== undefined) {
+      try {
+        const parsed = JSON.parse(text);
+        if (!Array.isArray(parsed)) throw new Error("not a list of jobs");
+        this.jobs = parsed;
+      } catch (err) {
+        // Keep the unreadable file instead of saving an empty list over it, so the job history can be recovered.
+        const aside = `${this.file}.corrupt-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+        await fs.rename(this.file, aside);
+        this.loadWarning = `Couldn't read the job records (${(err as Error).message}), so I started a new list. The old file is kept at \`${aside}\`.`;
+        console.error(this.loadWarning);
+      }
     }
     // Anything left "running" or "queued" died with the last process.
     for (const job of this.jobs) {

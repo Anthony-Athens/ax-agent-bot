@@ -72,3 +72,11 @@ This is a Discord bot that turns messages from your phone into coding jobs. Each
 
 The bot runs coding agents that can edit files and run commands in your repos. Keep `.env` (it holds the bot token) and
 `repos.json` out of git, use a private channel, and set `ALLOWED_USER_ID` so only you can start jobs.
+
+- Tests and build scripts an agent runs can execute any code, so the permission lists can't stop everything. After each run
+  the bot compares the repo with how it was before: commits, branch switches, created, moved or deleted branches, changed
+  remote-tracking refs (a sign of a push) and edits to `.git/config` are reported in the thread, and `.git/config` is put back.
+  If the agent left the job branch, the bot won't review or commit from there.
+- The bot's own git commands skip the repo's git hooks and fsmonitor, so nothing an agent plants in `.git` runs when you `!commit` or `!merge`.
+- If `data/jobs.json` can't be read, it's renamed to `jobs.json.corrupt-<time>` (not overwritten) and the bot tells you when it starts.
+- Discord connection errors and stray promise rejections are logged to `data/bot.log` instead of crashing the bot.
